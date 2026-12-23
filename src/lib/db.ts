@@ -57,6 +57,15 @@ db.version(3)
 db.version(4).stores({
 	dishes: 'slug'
 });
+// Steps gained `amounts`; recipes added before that lack it, and the recipe page expects it.
+db.version(5).upgrade((tx) =>
+	tx
+		.table<StoredRecipe>('recipes')
+		.toCollection()
+		.modify((row) => {
+			for (const step of row.recipe.steps) step.amounts ??= [];
+		})
+);
 
 /**
  * Why the database isn't usable, for the layout to show instead of an endless "Loading…".
