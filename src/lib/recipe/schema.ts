@@ -275,18 +275,35 @@ export type ParseResult =
  * Parse text pasted from an AI assistant: one recipe object or an array of them.
  * Tolerates markdown code fences and prose around the JSON, since assistants add them anyway.
  */
+/**
+ * Reads an assistant's answer: a JSON array or object (also inside a markdown fence or with
+ * prose around it), or JSON Lines with one recipe object per line. Several pasted or uploaded
+ * answers can be joined with newlines and read at once.
+ */
 export function parseRecipes(text: string): ParseResult {
-	const json = extractJson(text);
-	if (json === undefined) return { ok: false, errors: ['Could not find any JSON in the pasted text.'] };
-
-	let data: unknown;
-	try {
-		data = JSON.parse(json);
-	} catch (e) {
-		return { ok: false, errors: [`Not valid JSON: ${(e as Error).message}`] };
+	const lines = jsonLines(text);
+	let items: unknown[];
+	if (lines) {
+		items = [];
+		for (const [n, line] of lines.entries()) {
+			try {
+				const data: unknown = JSON.parse(line);
+				items.push(...(Array.isArray(data) ? data : [data]));
+			} catch (e) {
+				return { ok: false, errors: [`Line ${n + 1} is not valid JSON: ${(e as Error).message}`] };
+			}
+		}
+	} else {
+		const json = extractJson(text);
+		if (json === undefined) return { ok: false, errors: ['Could not find any JSON in the pasted text.'] };
+		let data: unknown;
+		try {
+			data = JSON.parse(json);
+		} catch (e) {
+			return { ok: false, errors: [`Not valid JSON: ${(e as Error).message}`] };
+		}
+		items = Array.isArray(data) ? data : [data];
 	}
-
-	const items = Array.isArray(data) ? data : [data];
 	if (items.length === 0) return { ok: false, errors: ['The pasted list is empty.'] };
 
 	const recipes: Recipe[] = [];
@@ -306,6 +323,17 @@ export function parseRecipes(text: string): ParseResult {
 function explain(message: string): string {
 	const missing = message.match(/^Invalid input: expected (\w+), received undefined$/);
 	return missing ? `required field is missing (expected ${missing[1]})` : message;
+}
+
+/** JSON Lines: two or more non-empty lines that are each a whole JSON object or array. */
+function jsonLines(text: string): string[] | undefined {
+	const lines = text
+		.split(/\r?\n/)
+		.map((l) => l.trim())
+		.filter(Boolean);
+	if (lines.length < 2) return undefined;
+	const whole = (l: string) => (l.startsWith('{') && l.endsWith('}')) || (l.startsWith('[') && l.endsWith(']'));
+	return lines.every(whole) ? lines : undefined;
 }
 
 function extractJson(text: string): string | undefined {

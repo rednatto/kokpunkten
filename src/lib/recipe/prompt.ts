@@ -13,11 +13,11 @@ export interface PromptOptions {
 export function buildPrompt({ dish, versions, language, source }: PromptOptions): string {
 	const task = source?.trim()
 		? `Read this recipe source: ${source.trim()} (or the attached photo of a cookbook page). Output 1 version.`
-		: `Find ${versions} well-regarded, clearly different versions of the recipe "${dish.trim()}" online. Prefer sources with good ratings or a reputation for testing their recipes. Output one version per source.`;
+		: `Find ${versions} well-regarded, clearly different versions of the recipe "${dish.trim()}" online. Prefer sources with good ratings or a reputation for testing their recipes. ${languageSources(language, versions)}Output one version per source.`;
 
 	return `${task}
 
-Output a JSON array of recipe objects in the format below, and nothing else: no prose, no markdown.
+Output the recipes as a JSON array of recipe objects in the format below. Give it to me as a downloadable file named "${fileName(dish)}", since a long answer is hard to copy on a phone. If you cannot create files, write the JSON array in a single code block instead. Either way, add nothing else: no prose before or after it.
 
 Rules:
 - Copy facts (ingredients, amounts, times, temperatures) exactly from the source. Never invent missing amounts: use null.
@@ -44,4 +44,21 @@ Fields (required ones must always be present; leave out or use null for optional
 
 Example of one recipe object:
 ${JSON.stringify(sampleRecipe, null, 1)}`;
+}
+
+/** Ask for some, not all, sources written in the chosen language: local versions add useful variety. */
+function languageSources(language: string, versions: number): string {
+	if (versions < 2) return '';
+	return `Include at least one source originally written in ${language}, but keep a mix: the versions don't all have to be in ${language}. `;
+}
+
+function fileName(dish: string): string {
+	const slug = dish
+		.trim()
+		.toLowerCase()
+		.normalize('NFKD')
+		.replace(/[\u0300-\u036f]/g, '')
+		.replace(/[^a-z0-9]+/g, '-')
+		.replace(/^-|-$/g, '');
+	return `${slug || 'recipes'}.json`;
 }

@@ -48,6 +48,23 @@ describe('parseRecipes', () => {
 		expect(!res.ok && res.errors[0]).toMatch(/^Recipe 2: servings/);
 	});
 
+	it('reads JSON Lines, one recipe per line', () => {
+		const text = [sampleRecipe, sampleRecipe, sampleRecipe].map((r) => JSON.stringify(r)).join('\n') + '\n';
+		const res = parseRecipes(text);
+		expect(res.ok && res.recipes.length).toBe(3);
+	});
+
+	it('reads several files joined with newlines', () => {
+		const text = JSON.stringify([sampleRecipe, sampleRecipe]) + '\n' + JSON.stringify(sampleRecipe);
+		const res = parseRecipes(text);
+		expect(res.ok && res.recipes.length).toBe(3);
+	});
+
+	it('still reads pretty-printed JSON spread over many lines', () => {
+		const res = parseRecipes(JSON.stringify([sampleRecipe], null, 2));
+		expect(res.ok && res.recipes.length).toBe(1);
+	});
+
 	it('explains when there is no JSON', () => {
 		const res = parseRecipes('Sorry, I could not find that recipe.');
 		expect(!res.ok && res.errors[0]).toMatch(/Could not find any JSON/);

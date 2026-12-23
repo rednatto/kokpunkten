@@ -3,7 +3,7 @@
 	import { goto } from '$app/navigation';
 	import { addRecipes } from '#lib/db.ts';
 	import { buildPrompt } from '#lib/recipe/prompt.ts';
-	import { parseRecipes } from '#lib/recipe/schema.ts';
+	import { parseRecipes, type Recipe } from '#lib/recipe/schema.ts';
 
 	let dish = $state('');
 	let versions = $state(3);
@@ -21,16 +21,34 @@
 		setTimeout(() => (copied = false), 2000);
 	}
 
-	async function importRecipes() {
-		const res = parseRecipes(pasted);
-		if (!res.ok) {
-			errors = res.errors;
-			return;
-		}
+	async function save(recipes: Recipe[]) {
 		errors = [];
 		saving = true;
-		const ids = await addRecipes(res.recipes, dish);
+		const ids = await addRecipes(recipes, dish);
 		await goto(ids.length === 1 ? resolve('/r/[id]', { id: ids[0] }) : resolve('/'));
+	}
+
+	async function importRecipes() {
+		const res = parseRecipes(pasted);
+		if (res.ok) await save(res.recipes);
+		else errors = res.errors;
+	}
+
+	/** Reads one or more .json or .jsonl files from the assistant and imports them all at once. */
+	async function importFiles(e: Event) {
+		const input = e.currentTarget as HTMLInputElement;
+		const files = [...(input.files ?? [])];
+		input.value = '';
+		if (!files.length) return;
+		const recipes: Recipe[] = [];
+		const problems: string[] = [];
+		for (const file of files) {
+			const res = parseRecipes(await file.text());
+			if (res.ok) recipes.push(...res.recipes);
+			else problems.push(...res.errors.map((err) => (files.length > 1 ? `${file.name}: ${err}` : err)));
+		}
+		if (problems.length) errors = problems;
+		else await save(recipes);
 	}
 </script>
 
@@ -66,8 +84,14 @@
 </section>
 
 <section class="card">
-	<h2>2. Paste the answer</h2>
-	<textarea bind:value={pasted} rows="10" placeholder="Paste the JSON your assistant returned"></textarea>
+	<h2>2. Import the answer</h2>
+	<p class="muted">Download the file your assistant made and pick it here. You can pick several at once.</p>
+	<label class="button file" class:disabled={saving}>
+		Choose file
+		<input type="file" accept=".json,.jsonl,.txt,application/json,text/plain" multiple onchange={importFiles} disabled={saving} />
+	</label>
+	<p class="muted">Or paste the JSON:</p>
+	<textarea bind:value={pasted} rows="4" placeholder="Paste the JSON your assistant returned"></textarea>
 	{#if errors.length}
 		<div class="errors" role="alert">
 			<strong>That didn't work:</strong>
@@ -77,7 +101,7 @@
 			{#if errors.length > 12}<p>…and {errors.length - 12} more.</p>{/if}
 		</div>
 	{/if}
-	<button onclick={importRecipes} disabled={!pasted.trim() || saving}>Import</button>
+	<button class="ghost" onclick={importRecipes} disabled={!pasted.trim() || saving}>Import pasted text</button>
 </section>
 
 <style>
@@ -99,6 +123,20 @@
 	}
 	.grow {
 		flex: 1;
+	}
+	.file {
+		display: inline-flex;
+		position: relative;
+		font-size: 1rem;
+	}
+	.file input {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		opacity: 0;
+	}
+	.file.disabled {
+		opacity: 0.5;
 	}
 	.errors {
 		color: var(--warn);
